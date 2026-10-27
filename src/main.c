@@ -75,6 +75,7 @@ int main(void) {
   DIR *dir;
   if ((dir = opendir(config.imageDir)) == NULL) {
     perror("opendir(config.imageDir) == NULL\n"); // check if directory exists
+    return EXIT_FAILURE;
   } // open directory stream
   //============ custom events ============
   Uint32 JUMPSCARE = SDL_RegisterEvents(1);
@@ -86,6 +87,7 @@ int main(void) {
     SDL_Event event;
     if (SDL_WaitEvent(&event) != 1) {
       fprintf(stderr, "SDL_WaitEvent: %s\n", SDL_GetError());
+      closedir(dir);
       return EXIT_FAILURE;
     }
     if (event.type == SDL_QUIT) {
@@ -101,6 +103,7 @@ int main(void) {
         // normal
         if (guiImageLoad(&image, window.renderer, "assets/oppenheimer.jpg") !=
         GUI_LOAD_IMAGE_SUCCESS) {
+          closedir(dir);
           return EXIT_FAILURE;
         }
         guiWindowShowImage(&window, &image);
@@ -124,20 +127,26 @@ int main(void) {
     bool isJumpscare = false; // flag condition for jumpscare
     char currImg;
     dirent *dp;
-    struct dirent *currFile =
-        readdir(dir); // read directory stream, get pointer to image
+    struct dirent *currFile = readdir(dir); // read directory stream, get pointer to image
     printf("got file success\n");
     bool notImg = false;
     if (currFile != NULL) { // not the end of the directory
       int currChange = rand() % 100;
-      printf("%d, %d\n", strcmp(currFile->d_name, "."),
-             strcmp(currFile->d_name, ".."));
-      if (strcmp(currFile->d_name, ".") == 0 ||
-          strcmp(currFile->d_name, "..") == 0) {
+      printf("%d, %d\n", strcmp(currFile->d_name, "."), strcmp(currFile->d_name, ".."));
+      if (strcmp(currFile->d_name, ".") == 0 || strcmp(currFile->d_name, "..") == 0 || strcmp(currFile->d_name, "audio") == 0) {
         printf("Not an image\n");
         notImg = true;
       }
       if (!notImg) {
+        printf("%s\n", currFile->d_name);
+        char path[1024];
+        snprintf(path, sizeof(path), "%s/%s", config.imageDir, currFile->d_name);
+        if (guiImageLoad(&image, window.renderer, path) != GUI_LOAD_IMAGE_SUCCESS) {
+          fprintf(stderr, "Failed to load image '%s': %s\n",path, SDL_GetError());
+          closedir(dir);
+          return EXIT_FAILURE;
+        }
+        guiWindowShowImage(&window, &image); //show new image
         printf("%s\n", currFile->d_name);
         if (currChange <= jumpscareProbability) {
           SDL_Event jumpscareEvent = {0};
@@ -167,5 +176,9 @@ int main(void) {
     }
   }
   closedir(dir);
+  guiImageDeinit(&image);
+  guiWindowDeinit(&window);
+  guiSdlDeinit();
+  cleanUp(&audioMixer);
   return EXIT_SUCCESS;
 }
